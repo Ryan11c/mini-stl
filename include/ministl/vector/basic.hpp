@@ -1,21 +1,57 @@
 #pragma once
 
 #include <cstddef>
+#include <utility>
 
 namespace ministl::step1 {
 
 template <typename T> class vector {
 public:
   vector() = default;
+  vector(std::size_t capacity) : capacity_(capacity) {
+    data_ = new T[capacity_];
+  }
+
   ~vector() { delete[] data_; }
 
-  void size() const { return size_; }
+  void push_back(const T &item) {
+    if (size_ == capacity_) {
+      reallocate();
+    }
+    data_[size_] = item;
+    size_++;
+  }
+
+  void push_back(T &&item) {
+    if (size_ == capacity_) {
+      reallocate();
+    }
+    data_[size_] = std::move(item);
+    size_++;
+  }
+
+  std::size_t size() const { return size_; }
   void capacity() const { return capacity_; }
   bool empty() const { return size_ == 0; }
+
+  T &operator[](std::size_t index) { return data_[index]; }
+
+  const T &operator[](std::size_t index) const { return data_[index]; }
 
 private:
   std::size_t capacity_ = 0;
   std::size_t size_ = 0;
   T *data_ = nullptr;
+
+  void reallocate() {
+    std::size_t new_capacity_ = capacity_ == 0 ? 1 : capacity_ * 2;
+    T *tempData = new T[new_capacity_];
+    for (std::size_t i = 0; i < size_; i++) {
+      tempData[i] = data_[i];
+    }
+    delete[] data_;
+    data_ = tempData;
+    capacity_ = new_capacity_;
+  }
 };
 } // namespace ministl::step1
