@@ -12,6 +12,36 @@ public:
   vector(std::size_t capacity) : capacity_(capacity) {
     data_ = new T[capacity_];
   }
+  // one vector object exist and need to copy over resource to this object
+  vector(const vector &other)
+      : capacity_(other.capacity_), size_(other.size_),
+        data_(new T[capacity_]) {
+    try {
+      for (std::size_t i = 0; i < size_; i++) {
+        data_[i] = other.data_[i];
+      }
+    } catch (...) {
+      delete[] data_;
+      throw;
+    }
+  }
+  // replace this object resource with other
+  vector &operator=(const vector &other) {
+    if (this != &other) {
+      T *tempData = new T[other.capacity_];
+      for (std::size_t i = 0; i < other.size_; i++) {
+        tempData[i] = other.data_[i];
+      }
+
+      delete[] data_;
+
+      data_ = tempData;
+      capacity_ = other.capacity_;
+      size_ = other.size_;
+    }
+
+    return *this;
+  }
 
   ~vector() { delete[] data_; }
 
