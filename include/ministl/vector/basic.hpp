@@ -43,6 +43,24 @@ public:
     return *this;
   }
 
+  // move constructor
+  vector(vector &&other) noexcept
+      : capacity_(std::exchange(other.capacity_, 0)),
+        size_(std::exchange(other.size_, 0)),
+        data_(std::exchange(other.data_, nullptr)) {}
+
+  // move assignment
+  vector &operator=(vector &&other) noexcept {
+    if (this != &other) {
+      delete[] data_;
+      data_ = std::exchange(other.data_, nullptr);
+      capacity_ = std::exchange(other.capacity_, 0);
+      size_ = std::exchange(other.size_, 0);
+    }
+
+    return *this;
+  }
+
   ~vector() { delete[] data_; }
 
   void push_back(const T &item) {
@@ -69,8 +87,22 @@ public:
     size_--;
   }
 
+  T &at(std::size_t index) {
+    if (index >= size_) {
+      throw std::out_of_range("Index out of range.");
+    }
+    return data_[index];
+  }
+  // const version
+  const T &at(std::size_t index) const {
+    if (index >= size_) {
+      throw std::out_of_range("Index out of range.");
+    }
+    return data_[index];
+  }
+
   std::size_t size() const { return size_; }
-  void capacity() const { return capacity_; }
+  std::size_t capacity() const { return capacity_; }
   bool empty() const { return size_ == 0; }
 
   T &operator[](std::size_t index) { return data_[index]; }
