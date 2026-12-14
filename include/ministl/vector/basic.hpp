@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <stdexcept>
 #include <utility>
 
 namespace ministl::step1 {
@@ -28,6 +29,14 @@ public:
     }
     data_[size_] = std::move(item);
     size_++;
+  }
+
+  void pop_back() {
+    if (empty()) {
+      throw std::out_of_range("Cannot pop empty vector.");
+    }
+    data_[size_ - 1] = T{};
+    size_--;
   }
 
   std::size_t size() const { return size_; }
