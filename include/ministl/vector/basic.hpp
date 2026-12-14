@@ -8,10 +8,13 @@ namespace ministl::step1 {
 
 template <typename T> class vector {
 public:
+  using iterator = T*;
+  using const_iterator = const T*;
   vector() = default;
-  vector(std::size_t capacity) : capacity_(capacity) {
+  explicit vector(std::size_t capacity) : capacity_(capacity) {
     data_ = new T[capacity_];
   }
+
   // one vector object exist and need to copy over resource to this object
   vector(const vector &other)
       : capacity_(other.capacity_), size_(other.size_),
@@ -28,19 +31,16 @@ public:
   // replace this object resource with other
   vector &operator=(const vector &other) {
     if (this != &other) {
-      T *tempData = new T[other.capacity_];
-      for (std::size_t i = 0; i < other.size_; i++) {
-        tempData[i] = other.data_[i];
-      }
-
-      delete[] data_;
-
-      data_ = tempData;
-      capacity_ = other.capacity_;
-      size_ = other.size_;
+      vector temp(other); // if this throws, *this is untouched and temp cleans up
+      swap(temp);
     }
-
     return *this;
+  }
+
+  void swap(vector &other) noexcept {
+    std::swap(capacity_, other.capacity_);
+    std::swap(size_, other.size_);
+    std::swap(data_, other.data_);
   }
 
   // move constructor
@@ -48,7 +48,6 @@ public:
       : capacity_(std::exchange(other.capacity_, 0)),
         size_(std::exchange(other.size_, 0)),
         data_(std::exchange(other.data_, nullptr)) {}
-
   // move assignment
   vector &operator=(vector &&other) noexcept {
     if (this != &other) {
@@ -63,19 +62,27 @@ public:
 
   ~vector() { delete[] data_; }
 
+  // item may refer to an element of this vector so take our own copy before reallocate()
   void push_back(const T &item) {
     if (size_ == capacity_) {
+      T copy = item;
       reallocate();
+      data_[size_] = std::move(copy);
+    } else {
+      data_[size_] = item;
     }
-    data_[size_] = item;
     size_++;
   }
 
+  // same aliasing issue for v.push_back(std::move(v[0]))
   void push_back(T &&item) {
     if (size_ == capacity_) {
+      T moved = std::move(item);
       reallocate();
+      data_[size_] = std::move(moved);
+    } else {
+      data_[size_] = std::move(item);
     }
-    data_[size_] = std::move(item);
     size_++;
   }
 
@@ -101,6 +108,49 @@ public:
     return data_[index];
   }
 
+  iterator begin() noexcept { return data_; }
+  iterator end() noexcept { return data_ + size_; }
+  const_iterator begin() const noexcept { return data_; }
+  const_iterator end() const noexcept { return data_ + size_; }
+  const_iterator cbegin() const noexcept { return begin(); }
+  const_iterator cend() const noexcept { return end(); }
+
+  // grow capacity to at least n
+  void reserve(std::size_t n) {
+    if (n <= capacity_) {
+      return;
+    }
+    T *tempData = new T[n];
+    try {
+      for (std::size_t i = 0; i < size_; i++) {
+        // move if T's move can't throw, otherwise copy
+        tempData[i] = std::move_if_noexcept(data_[i]);
+      }
+    } catch (...) {
+      delete[] tempData;
+      throw;
+    }
+    delete[] data_;
+    data_ = tempData;
+    capacity_ = n;
+  }
+
+  void resize(std::size_t n) { resize(n, T{}); }
+
+  void resize(std::size_t n, const T &value) {
+    if (n > capacity_) {
+      reserve(n > capacity_ * 2 ? n : capacity_ * 2);
+    }
+    // shrinking reset the dropped slots
+    for (std::size_t i = n; i < size_; i++) {
+      data_[i] = T{};
+    }
+    for (std::size_t i = size_; i < n; i++) {
+      data_[i] = value;
+    }
+    size_ = n;
+  }
+
   std::size_t size() const { return size_; }
   std::size_t capacity() const { return capacity_; }
   bool empty() const { return size_ == 0; }
@@ -114,15 +164,6 @@ private:
   std::size_t size_ = 0;
   T *data_ = nullptr;
 
-  void reallocate() {
-    std::size_t new_capacity_ = capacity_ == 0 ? 1 : capacity_ * 2;
-    T *tempData = new T[new_capacity_];
-    for (std::size_t i = 0; i < size_; i++) {
-      tempData[i] = data_[i];
-    }
-    delete[] data_;
-    data_ = tempData;
-    capacity_ = new_capacity_;
-  }
+  void reallocate() { reserve(capacity_ == 0 ? 1 : capacity_ * 2); }
 };
 } // namespace ministl::step1

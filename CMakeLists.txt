@@ -54,6 +54,7 @@ if(MINISTL_BUILD_TESTS)
     tests/unique_ptr/deleter_test.cpp
     tests/unique_ptr/array_test.cpp
     tests/unique_ptr/complete_test.cpp
+    tests/vector/basic_test.cpp
   )
   target_include_directories(ministl_tests PRIVATE tests) # tracked.hpp
   target_link_libraries(ministl_tests PRIVATE ministl ministl_dev_flags GTest::gtest_main)
