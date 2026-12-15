@@ -2,7 +2,10 @@
 
 My own implementation of the C++ standard library.
 
-Currently only implemented unique_ptr, excited to implement more!
+Currently implemented:
+* unique_ptr
+* vector
+* working on shared_ptr
 
 ## Build
 
