@@ -9,30 +9,30 @@ namespace ministl::step2 {
 
 template <typename T> class vector {
 public:
-  using iterator = T*;
-  using const_iterator = const T*;
+  using iterator = T *;
+  using const_iterator = const T *;
   vector() = default;
-  explicit vector(std::size_t capacity) : capacity_(capacity) {
-    data_ = new T[capacity_];
-  }
+  // only allocates, size stays 0
+  explicit vector(std::size_t capacity)
+      : capacity_(capacity), data_(allocate(capacity)) {}
 
-  // one vector object exist and need to copy over resource to this object
+  // size_ counts what's built so if one throws we only destroy those
   vector(const vector &other)
-      : capacity_(other.capacity_), size_(other.size_),
-        data_(new T[capacity_]) {
+      : capacity_(other.size_), data_(allocate(other.size_)) {
     try {
-      for (std::size_t i = 0; i < size_; i++) {
-        data_[i] = other.data_[i];
+      for (; size_ < other.size_; size_++) {
+        std::construct_at(data_ + size_, other.data_[size_]);
       }
     } catch (...) {
-      delete[] data_;
+      destroy_all();
+      deallocate(data_);
       throw;
     }
   }
   // replace this object resource with other
   vector &operator=(const vector &other) {
     if (this != &other) {
-      vector temp(other); // if this throws, *this is untouched and temp cleans up
+      vector temp(other); // if this throws we're untouched
       swap(temp);
     }
     return *this;
@@ -52,7 +52,8 @@ public:
   // move assignment
   vector &operator=(vector &&other) noexcept {
     if (this != &other) {
-      delete[] data_;
+      destroy_all();
+      deallocate(data_);
       data_ = std::exchange(other.data_, nullptr);
       capacity_ = std::exchange(other.capacity_, 0);
       size_ = std::exchange(other.size_, 0);
@@ -61,28 +62,31 @@ public:
     return *this;
   }
 
-  ~vector() { delete[] data_; }
+  ~vector() {
+    destroy_all();
+    deallocate(data_);
+  }
 
-  // item may refer to an element of this vector so take our own copy before reallocate()
+  // item could be one of our own elements so copy it before reallocating
   void push_back(const T &item) {
     if (size_ == capacity_) {
       T copy = item;
       reallocate();
-      data_[size_] = std::move(copy);
+      std::construct_at(data_ + size_, std::move(copy));
     } else {
-      data_[size_] = item;
+      std::construct_at(data_ + size_, item);
     }
     size_++;
   }
 
-  // same aliasing issue for v.push_back(std::move(v[0]))
+  // same thing for v.push_back(std::move(v[0]))
   void push_back(T &&item) {
     if (size_ == capacity_) {
       T moved = std::move(item);
       reallocate();
-      data_[size_] = std::move(moved);
+      std::construct_at(data_ + size_, std::move(moved));
     } else {
-      data_[size_] = std::move(item);
+      std::construct_at(data_ + size_, std::move(item));
     }
     size_++;
   }
@@ -91,8 +95,8 @@ public:
     if (empty()) {
       throw std::out_of_range("Cannot pop empty vector.");
     }
-    data_[size_ - 1] = T{};
     size_--;
+    std::destroy_at(data_ + size_);
   }
 
   T &at(std::size_t index) {
@@ -121,35 +125,43 @@ public:
     if (n <= capacity_) {
       return;
     }
-    T *tempData = new T[n];
+    T *newData = allocate(n);
+    std::size_t built = 0;
     try {
-      for (std::size_t i = 0; i < size_; i++) {
+      for (; built < size_; built++) {
         // move if T's move can't throw, otherwise copy
-        tempData[i] = std::move_if_noexcept(data_[i]);
+        std::construct_at(newData + built, std::move_if_noexcept(data_[built]));
       }
     } catch (...) {
-      delete[] tempData;
+      // destroy what we built, old buffer is still fine
+      for (std::size_t i = 0; i < built; i++) {
+        std::destroy_at(newData + i);
+      }
+      deallocate(newData);
       throw;
     }
-    delete[] data_;
-    data_ = tempData;
+    destroy_all();
+    deallocate(data_);
+    data_ = newData;
     capacity_ = n;
   }
 
-  void resize(std::size_t n) { resize(n, T{}); }
+  // new elements are T() like 0 or empty string
+  void resize(std::size_t n) {
+    grow_to_fit(n);
+    shrink_to(n);
+    for (; size_ < n; size_++) {
+      std::construct_at(data_ + size_);
+    }
+  }
 
+  // same but copies value
   void resize(std::size_t n, const T &value) {
-    if (n > capacity_) {
-      reserve(n > capacity_ * 2 ? n : capacity_ * 2);
+    grow_to_fit(n);
+    shrink_to(n);
+    for (; size_ < n; size_++) {
+      std::construct_at(data_ + size_, value);
     }
-    // shrinking reset the dropped slots
-    for (std::size_t i = n; i < size_; i++) {
-      data_[i] = T{};
-    }
-    for (std::size_t i = size_; i < n; i++) {
-      data_[i] = value;
-    }
-    size_ = n;
   }
 
   std::size_t size() const { return size_; }
@@ -167,7 +179,22 @@ private:
 
   void reallocate() { reserve(capacity_ == 0 ? 1 : capacity_ * 2); }
 
-  // get memory for n T's without constructing any of them
+  // grow at least 2x so resize isn't slow
+  void grow_to_fit(std::size_t n) {
+    if (n > capacity_) {
+      reserve(n > capacity_ * 2 ? n : capacity_ * 2);
+    }
+  }
+
+  // destroy from the back until n are left
+  void shrink_to(std::size_t n) noexcept {
+    while (size_ > n) {
+      size_--;
+      std::destroy_at(data_ + size_);
+    }
+  }
+
+  // get memory for n elements but don't construct anything
   static T *allocate(std::size_t n) {
     if (n == 0) {
       return nullptr;
@@ -175,10 +202,10 @@ private:
     return static_cast<T *>(::operator new(n * sizeof(T)));
   }
 
-  // give memory back; every object in it must already be destroyed
+  // give memory back, everything in it has to be destroyed first
   static void deallocate(T *p) noexcept { ::operator delete(p); }
 
-  // run the destructor of every live element, [0, size_)
+  // call the destructor on every element
   void destroy_all() noexcept {
     for (std::size_t i = 0; i < size_; i++) {
       std::destroy_at(data_ + i);
