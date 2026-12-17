@@ -6,7 +6,7 @@ namespace ministl::cb {
 
 struct control_block {
   std::size_t strong = 1;
-  std::size_t weak = 0;
+  std::size_t weak = 1;
 
   virtual ~control_block() = default;
 

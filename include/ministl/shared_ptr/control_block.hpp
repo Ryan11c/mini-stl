@@ -4,28 +4,9 @@
 #include <type_traits>
 #include <utility>
 
+#include "ministl/detail/control_block.hpp"
+
 namespace ministl::step2 {
-
-// one per managed object, shared by every owner
-struct control_block {
-  std::size_t strong = 1;
-
-  virtual ~control_block() = default;
-
-  // destroy the object, runs when strong hits 0
-  virtual void dispose() noexcept = 0;
-
-  // free the block itself, kept separate so weak_ptr can outlive the object
-  virtual void destroy() noexcept { delete this; }
-};
-
-// remembers the real type Y, so delete is right even when T is a base
-template <typename Y> struct control_block_ptr : control_block {
-  Y *ptr;
-
-  explicit control_block_ptr(Y *p) noexcept : ptr(p) {}
-  void dispose() noexcept override { delete ptr; }
-};
 
 template <typename T> class shared_ptr {
 public:
@@ -37,7 +18,7 @@ public:
     requires std::is_convertible_v<Y *, T *>
   explicit shared_ptr(Y *p) : ptr_(p) {
     try {
-      cb_ = new control_block_ptr<Y>(p);
+      cb_ = new cb::control_block_ptr<Y>(p);
     } catch (...) {
       delete p;
       throw;
@@ -94,13 +75,16 @@ public:
 private:
   // ptr_ is what get() returns, cb_ owns the object and the count
   T *ptr_ = nullptr;
-  control_block *cb_ = nullptr;
+  cb::control_block *cb_ = nullptr;
 
   // helper to release current pointer
   void release() noexcept {
     if (cb_ && --cb_->strong == 0) {
       cb_->dispose();
-      cb_->destroy();
+
+      if (--cb_->weak == 0) {
+        cb_->destroy();
+      }
     }
     ptr_ = nullptr;
     cb_ = nullptr;
