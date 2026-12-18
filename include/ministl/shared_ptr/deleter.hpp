@@ -1,47 +1,17 @@
 #pragma once
 
 #include <cstddef>
-#include <memory>
 #include <type_traits>
 #include <typeinfo>
 #include <utility>
+
+#include "ministl/detail/control_block.hpp"
 
 namespace ministl::step3 {
 
 // default is just delete
 template <typename T> struct default_delete {
   void operator()(T *p) const noexcept { delete p; }
-};
-
-// one per managed object, shared by every owner
-struct control_block {
-  std::size_t strong = 1;
-
-  virtual ~control_block() = default;
-
-  // destroy the object, runs when strong hits 0
-  virtual void dispose() noexcept = 0;
-
-  // free the block itself, kept separate so weak_ptr can outlive the object
-  virtual void destroy() noexcept { delete this; }
-
-  // lets get_deleter find D without knowing the block's real type
-  virtual void *get_deleter(const std::type_info &) noexcept { return nullptr; }
-};
-
-// D lives in the block, not in shared_ptr's type
-template <typename Y, typename D> struct control_block_deleter : control_block {
-  Y *ptr;
-  // empty deleter takes 0 bytes
-  [[no_unique_address]] D deleter;
-
-  control_block_deleter(Y *p, D d) : ptr(p), deleter(std::move(d)) {}
-
-  void dispose() noexcept override { deleter(ptr); }
-
-  void *get_deleter(const std::type_info &ti) noexcept override {
-    return ti == typeid(D) ? std::addressof(deleter) : nullptr;
-  }
 };
 
 template <typename T> class shared_ptr;
@@ -65,7 +35,7 @@ public:
     requires(std::is_convertible_v<Y *, T *> && std::is_invocable_v<D &, Y *>)
   shared_ptr(Y *p, D d) : ptr_(p) {
     try {
-      cb_ = new control_block_deleter<Y, D>(p, std::move(d));
+      cb_ = new cb::control_block_deleter<Y, D>(p, std::move(d));
     } catch (...) {
       d(p);
       throw;
@@ -128,7 +98,7 @@ public:
 private:
   // ptr_ is what get() returns, cb_ owns the object and the count
   T *ptr_ = nullptr;
-  control_block *cb_ = nullptr;
+  cb::control_block *cb_ = nullptr;
 
   template <typename D, typename U>
   friend D *get_deleter(const shared_ptr<U> &p) noexcept;
