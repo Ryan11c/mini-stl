@@ -107,7 +107,10 @@ private:
   void release() noexcept {
     if (cb_ && --cb_->strong == 0) {
       cb_->dispose();
-      cb_->destroy();
+
+      if (--cb_->weak == 0) {
+        cb_->destroy();
+      }
     }
     ptr_ = nullptr;
     cb_ = nullptr;

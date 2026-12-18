@@ -58,6 +58,7 @@ if(MINISTL_BUILD_TESTS)
     tests/shared_ptr/basic_test.cpp
     tests/shared_ptr/control_block_test.cpp
     tests/shared_ptr/deleter_test.cpp
+    tests/shared_ptr/weak_test.cpp
   )
   target_include_directories(ministl_tests PRIVATE tests) # tracked.hpp
   target_link_libraries(ministl_tests PRIVATE ministl ministl_dev_flags GTest::gtest_main)
