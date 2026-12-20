@@ -175,13 +175,13 @@ public:
       new_bucket_count = 1;
     }
 
-    std::vector<node*> new_buckets(new_bucket_count, nullptr);
+    std::vector<node *> new_buckets(new_bucket_count, nullptr);
 
-    for (const auto& b : buckets_) {
-      node* cur = b;
+    for (const auto &b : buckets_) {
+      node *cur = b;
 
       while (cur) {
-        node* next = cur->next;
+        node *next = cur->next;
         std::size_t index = hash_(cur->kv.first) % new_bucket_count;
         cur->next = new_buckets[index];
         new_buckets[index] = cur;
