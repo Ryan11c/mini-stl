@@ -2,6 +2,8 @@
 
 #include <cstddef>
 #include <functional>
+#include <nl_types.h>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -23,75 +25,175 @@ public:
   using value_type = std::pair<const Key, T>;
   using size_type = std::size_t;
 
-  unordered_map() = default;
+  unordered_map(std::size_t bucket_count = 8)
+      : buckets_(bucket_count == 0 ? 1 : bucket_count, nullptr) {}
   ~unordered_map() { clear(); }
 
-  // TODO copy and move later
-  unordered_map(const unordered_map &) = delete;
-  unordered_map &operator=(const unordered_map &) = delete;
+  // copy constructor
+  unordered_map(const unordered_map &other)
+      : buckets_(other.buckets_.size(), nullptr), hash_(other.hash_),
+        eq_(other.eq_), max_load_factor_(other.max_load_factor_),
+        size_(other.size_) {
+    try {
+      for (std::size_t i = 0; i < other.buckets_.size(); i++) {
+        const node *cur = other.buckets_[i];
+        while (cur) {
+          node *new_node = new node{cur->kv, buckets_[i]};
+          buckets_[i] = new_node;
+          cur = cur->next;
+        }
+      }
+    } catch (...) {
+      clear();
+      throw;
+    }
+  }
+
+  // copy assignment
+  unordered_map &operator=(const unordered_map &other) {
+    if (this != &other) {
+      clear();
+      buckets_.assign(other.buckets_.size(), nullptr);
+      hash_ = other.hash_;
+      eq_ = other.eq_;
+      max_load_factor_ = other.max_load_factor_;
+      size_ = other.size_;
+
+      for (std::size_t i = 0; i < other.buckets_.size(); i++) {
+        const node *cur = other.buckets_[i];
+        while (cur) {
+          node *new_node = new node{cur->kv, buckets_[i]};
+          buckets_[i] = new_node;
+          cur = cur->next;
+        }
+      }
+    }
+    return *this;
+  }
 
   size_type size() const noexcept { return size_; }
   bool empty() const noexcept { return size_ == 0; }
   size_type bucket_count() const noexcept { return buckets_.size(); }
+
   float load_factor() const noexcept {
-    // TODO watch out for zero buckets
-    return 0.0f;
+    if (buckets_.empty())
+      return 0.0f;
+    return static_cast<float>(size_) / buckets_.size();
   }
+
   float max_load_factor() const noexcept { return max_load_factor_; }
 
-  // nullptr if missing since there are no iterators yet
   T *find(const Key &key) {
-    // TODO walk the bucket and compare keys with eq_
-    (void)key;
+    if (buckets_.empty())
+      return nullptr;
+    std::size_t index = bucket_index(key);
+
+    node *start = buckets_[index];
+
+    while (start) {
+      if (eq_(start->kv.first, key)) {
+        return &start->kv.second;
+      }
+      start = start->next;
+    }
     return nullptr;
   }
+
   bool contains(const Key &key) { return find(key) != nullptr; }
 
   T &at(const Key &key) {
-    // TODO throw out_of_range if missing
-    return *find(key);
+    T *ptr = find(key);
+    if (!ptr) {
+      throw std::out_of_range("Key not found.");
+    }
+    return *ptr;
   }
 
   // false if the key is already there and the old value stays
   bool insert(const Key &key, const T &value) {
-    (void)key;
-    (void)value;
-    return false;
+    if (find(key))
+      return false;
+
+    if (static_cast<float>(size_ + 1) / buckets_.size() > max_load_factor_) {
+      rehash(buckets_.size() * 2);
+    }
+
+    std::size_t index = bucket_index(key);
+    node *&start = buckets_[index];
+
+    node *new_node = new node{{key, value}, start};
+    start = new_node;
+    size_++;
+    return true;
   }
 
   T &operator[](const Key &key) {
-    // TODO insert a default T if missing
+    T *value = find(key);
+    if (value) {
+      return *value;
+    }
+    insert(key, T{});
     return *find(key);
   }
 
   // how many got removed so 0 or 1
   size_type erase(const Key &key) {
-    // TODO unlink the node and delete it
-    (void)key;
+    std::size_t index = bucket_index(key);
+    node *cur = buckets_[index];
+    node *prev = nullptr;
+    while (cur) {
+      if (eq_(cur->kv.first, key)) {
+        if (!prev)
+          buckets_[index] = cur->next;
+        else
+          prev->next = cur->next;
+        delete cur;
+        size_--;
+        return 1;
+      }
+      prev = cur;
+      cur = cur->next;
+    }
     return 0;
   }
 
   void clear() noexcept {
-    for (auto& b : buckets_) {
-      node* start = b;
+    for (auto &b : buckets_) {
+      node *start = b;
       while (start) {
-        node* next = start->next;
+        node *next = start->next;
         delete start;
         start = next;
       }
+      b = nullptr;
     }
+    size_ = 0;
   }
 
   void rehash(size_type new_bucket_count) {
-    // TODO relink the old nodes into new buckets without allocating
-    (void)new_bucket_count;
+    if (new_bucket_count == 0) {
+      new_bucket_count = 1;
+    }
+
+    std::vector<node*> new_buckets(new_bucket_count, nullptr);
+
+    for (const auto& b : buckets_) {
+      node* cur = b;
+
+      while (cur) {
+        node* next = cur->next;
+        std::size_t index = hash_(cur->kv.first) % new_bucket_count;
+        cur->next = new_buckets[index];
+        new_buckets[index] = cur;
+        cur = next;
+      }
+    }
+    buckets_ = std::move(new_buckets);
   }
 
 private:
   size_type bucket_index(const Key &key) const {
-    // TODO hash mod bucket count
-    (void)key;
-    return 0;
+    return hash_(key) % buckets_.size();
   }
 
   std::vector<node *> buckets_;
