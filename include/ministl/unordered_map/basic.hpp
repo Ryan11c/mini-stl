@@ -71,6 +71,29 @@ public:
     return *this;
   }
 
+  // move constructor
+  unordered_map(unordered_map &&other)
+      : buckets_(1, nullptr), size_(other.size_),
+        max_load_factor_(other.max_load_factor_), hash_(other.hash_),
+        eq_(other.eq_) {
+    other.size_ = 0;
+    buckets_.swap(other.buckets_);
+  }
+
+  // move assignment
+  unordered_map &operator=(unordered_map &&other) {
+    if (this != &other) {
+      clear();
+      buckets_.swap(other.buckets_);
+      size_ = other.size_;
+      max_load_factor_ = other.max_load_factor_;
+      hash_ = other.hash_;
+      eq_ = other.eq_;
+      other.size_ = 0;
+    }
+    return *this;
+  }
+
   size_type size() const noexcept { return size_; }
   bool empty() const noexcept { return size_ == 0; }
   size_type bucket_count() const noexcept { return buckets_.size(); }
@@ -195,6 +218,8 @@ private:
   size_type bucket_index(const Key &key) const {
     return hash_(key) % buckets_.size();
   }
+
+  void swap(unordered_map &other) {}
 
   std::vector<node *> buckets_;
   size_type size_ = 0;
