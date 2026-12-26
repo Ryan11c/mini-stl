@@ -31,9 +31,9 @@ public:
 
   // copy constructor
   unordered_map(const unordered_map &other)
-      : buckets_(other.buckets_.size(), nullptr), hash_(other.hash_),
-        eq_(other.eq_), max_load_factor_(other.max_load_factor_),
-        size_(other.size_) {
+      : buckets_(other.buckets_.size(), nullptr), size_(other.size_),
+        max_load_factor_(other.max_load_factor_), hash_(other.hash_),
+        eq_(other.eq_) {
     try {
       for (std::size_t i = 0; i < other.buckets_.size(); i++) {
         const node *cur = other.buckets_[i];
@@ -81,7 +81,7 @@ public:
   }
 
   // move assignment
-  unordered_map &operator=(unordered_map &&other) {
+  unordered_map &operator=(unordered_map &&other) noexcept {
     if (this != &other) {
       clear();
       buckets_.swap(other.buckets_);
@@ -219,7 +219,14 @@ private:
     return hash_(key) % buckets_.size();
   }
 
-  void swap(unordered_map &other) {}
+  // helper for swapping unordered_map objects
+  void swap(unordered_map &other) {
+    std::swap(buckets_, other.buckets_);
+    std::swap(size_, other.size_);
+    std::swap(max_load_factor_, other.max_load_factor_);
+    std::swap(hash_, other.hash_);
+    std::swap(eq_, other.eq_);
+  }
 
   std::vector<node *> buckets_;
   size_type size_ = 0;
