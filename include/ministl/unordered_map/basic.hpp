@@ -52,21 +52,8 @@ public:
   // copy assignment
   unordered_map &operator=(const unordered_map &other) {
     if (this != &other) {
-      clear();
-      buckets_.assign(other.buckets_.size(), nullptr);
-      hash_ = other.hash_;
-      eq_ = other.eq_;
-      max_load_factor_ = other.max_load_factor_;
-      size_ = other.size_;
-
-      for (std::size_t i = 0; i < other.buckets_.size(); i++) {
-        const node *cur = other.buckets_[i];
-        while (cur) {
-          node *new_node = new node{cur->kv, buckets_[i]};
-          buckets_[i] = new_node;
-          cur = cur->next;
-        }
-      }
+      unordered_map tmp(other);
+      swap(tmp);
     }
     return *this;
   }
@@ -214,18 +201,21 @@ public:
     buckets_ = std::move(new_buckets);
   }
 
+  // swaps every member. Also, using std::swap lets ADL find a custom swap for hash and eq
+  void swap(unordered_map &other) noexcept {
+    using std::swap;
+    swap(buckets_, other.buckets_);
+    swap(size_, other.size_);
+    swap(max_load_factor_, other.max_load_factor_);
+    swap(hash_, other.hash_);
+    swap(eq_, other.eq_);
+  }
+
+  friend void swap(unordered_map &a, unordered_map &b) noexcept { a.swap(b); }
+
 private:
   size_type bucket_index(const Key &key) const {
     return hash_(key) % buckets_.size();
-  }
-
-  // helper for swapping unordered_map objects
-  void swap(unordered_map &other) {
-    std::swap(buckets_, other.buckets_);
-    std::swap(size_, other.size_);
-    std::swap(max_load_factor_, other.max_load_factor_);
-    std::swap(hash_, other.hash_);
-    std::swap(eq_, other.eq_);
   }
 
   std::vector<node *> buckets_;
