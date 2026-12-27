@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <functional>
-#include <nl_types.h>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -25,7 +24,7 @@ public:
   using value_type = std::pair<const Key, T>;
   using size_type = std::size_t;
 
-  unordered_map(std::size_t bucket_count = 8)
+  explicit unordered_map(std::size_t bucket_count = 8)
       : buckets_(bucket_count == 0 ? 1 : bucket_count, nullptr) {}
   ~unordered_map() { clear(); }
 
@@ -61,8 +60,8 @@ public:
   // move constructor
   unordered_map(unordered_map &&other)
       : buckets_(1, nullptr), size_(other.size_),
-        max_load_factor_(other.max_load_factor_), hash_(other.hash_),
-        eq_(other.eq_) {
+        max_load_factor_(other.max_load_factor_), hash_(std::move(other.hash_)),
+        eq_(std::move(other.eq_)) {
     other.size_ = 0;
     buckets_.swap(other.buckets_);
   }
@@ -74,8 +73,8 @@ public:
       buckets_.swap(other.buckets_);
       size_ = other.size_;
       max_load_factor_ = other.max_load_factor_;
-      hash_ = other.hash_;
-      eq_ = other.eq_;
+      hash_ = std::move(other.hash_);
+      eq_ = std::move(other.eq_);
       other.size_ = 0;
     }
     return *this;
@@ -88,25 +87,14 @@ public:
   float load_factor() const noexcept {
     if (buckets_.empty())
       return 0.0f;
-    return static_cast<float>(size_) / buckets_.size();
+    return static_cast<float>(size_) / static_cast<float>(buckets_.size());
   }
 
   float max_load_factor() const noexcept { return max_load_factor_; }
 
   T *find(const Key &key) {
-    if (buckets_.empty())
-      return nullptr;
-    std::size_t index = bucket_index(key);
-
-    node *start = buckets_[index];
-
-    while (start) {
-      if (eq_(start->kv.first, key)) {
-        return &start->kv.second;
-      }
-      start = start->next;
-    }
-    return nullptr;
+    node *n = find_node(key);
+    return n ? &n->kv.second : nullptr;
   }
 
   bool contains(const Key &key) { return find(key) != nullptr; }
@@ -121,29 +109,16 @@ public:
 
   // false if the key is already there and the old value stays
   bool insert(const Key &key, const T &value) {
-    if (find(key))
+    if (find_node(key))
       return false;
-
-    if (static_cast<float>(size_ + 1) / buckets_.size() > max_load_factor_) {
-      rehash(buckets_.size() * 2);
-    }
-
-    std::size_t index = bucket_index(key);
-    node *&start = buckets_[index];
-
-    node *new_node = new node{{key, value}, start};
-    start = new_node;
-    size_++;
+    insert_new(key, value);
     return true;
   }
 
   T &operator[](const Key &key) {
-    T *value = find(key);
-    if (value) {
-      return *value;
-    }
-    insert(key, T{});
-    return *find(key);
+    if (node *n = find_node(key))
+      return n->kv.second;
+    return insert_new(key, T{})->kv.second;
   }
 
   // how many got removed so 0 or 1
@@ -201,7 +176,8 @@ public:
     buckets_ = std::move(new_buckets);
   }
 
-  // swaps every member. Also, using std::swap lets ADL find a custom swap for hash and eq
+  // swaps every member. Also, using std::swap lets ADL find a custom swap for
+  // hash and eq
   void swap(unordered_map &other) noexcept {
     using std::swap;
     swap(buckets_, other.buckets_);
@@ -216,6 +192,29 @@ public:
 private:
   size_type bucket_index(const Key &key) const {
     return hash_(key) % buckets_.size();
+  }
+
+  // walks the key's chain and nullptr if missing
+  node *find_node(const Key &key) const {
+    node *cur = buckets_[bucket_index(key)];
+    while (cur) {
+      if (eq_(cur->kv.first, key))
+        return cur;
+      cur = cur->next;
+    }
+    return nullptr;
+  }
+
+  // caller has already checked the key is missing
+  node *insert_new(const Key &key, const T &value) {
+    if (static_cast<float>(size_ + 1) / static_cast<float>(buckets_.size()) >
+        max_load_factor_) {
+      rehash(buckets_.size() * 2);
+    }
+    node *&head = buckets_[bucket_index(key)];
+    head = new node{{key, value}, head};
+    size_++;
+    return head;
   }
 
   std::vector<node *> buckets_;
