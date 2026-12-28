@@ -185,33 +185,75 @@ public:
   }
   const_iterator cend() const { return end(); }
 
-  T *find(const Key &key) {
+  iterator find(const Key &key) {
     node *n = find_node(key);
-    return n ? &n->kv.second : nullptr;
+    if (n)
+      return iterator(this, bucket_index(key), n);
+    return end();
+  }
+  const_iterator find(const Key &key) const {
+    node *n = find_node(key);
+    if (n)
+      return const_iterator(this, bucket_index(key), n);
+    return end();
   }
 
-  bool contains(const Key &key) { return find(key) != nullptr; }
+  bool contains(const Key &key) const { return find_node(key) != nullptr; }
+  size_type count(const Key &key) const { return contains(key) ? 1 : 0; }
 
   T &at(const Key &key) {
-    T *ptr = find(key);
-    if (!ptr) {
+    node *n = find_node(key);
+    if (!n) {
       throw std::out_of_range("Key not found.");
     }
-    return *ptr;
+    return n->kv.second;
+  }
+  const T &at(const Key &key) const {
+    const node *n = find_node(key);
+    if (!n) {
+      throw std::out_of_range("Key not found.");
+    }
+    return n->kv.second;
   }
 
-  // false if the key is already there and the old value stays
-  bool insert(const Key &key, const T &value) {
-    if (find_node(key))
-      return false;
-    insert_new(key, value);
-    return true;
+  // {iterator to the existing element, false} if the key was already there
+  // {iterator to the element, true} if inserted
+  std::pair<iterator, bool> insert(const Key &key, const T &value) {
+    iterator it = find(key);
+    if (it != end())
+      return {it, false};
+
+    node *n = insert_new(key, value);
+    return {iterator(this, bucket_index(key), n), true};
   }
 
   T &operator[](const Key &key) {
     if (node *n = find_node(key))
       return n->kv.second;
     return insert_new(key, T{})->kv.second;
+  }
+
+  // removes the element at pos and returns an iterator to the one after it
+  // takes const_iterator so both iterator and const_iterator work
+  iterator erase(const_iterator pos) {
+    const_iterator next = pos;
+    next++;
+    node *n = buckets_[pos.bucket_];
+    node *prev = nullptr;
+
+    while (n != pos.node_) {
+      prev = n;
+      n = n->next;
+    }
+
+    if (prev)
+      prev->next = n->next;
+    else
+      buckets_[pos.bucket_] = n->next;
+    delete n;
+    size_--;
+
+    return iterator(this, next.bucket_, next.node_);
   }
 
   // how many got removed so 0 or 1

@@ -129,3 +129,115 @@ TEST(UnorderedMapIterators, ErasingEverythingLeavesNothingToVisit) {
   }
   EXPECT_EQ(m.begin(), m.end());
 }
+
+TEST(UnorderedMapIterators, FindReturnsIteratorOrEnd) {
+  unordered_map<std::string, int> m;
+  m.insert("apple", 3);
+  auto it = m.find("apple");
+  ASSERT_NE(it, m.end());
+  EXPECT_EQ(it->first, "apple");
+  EXPECT_EQ(it->second, 3);
+  EXPECT_EQ(m.find("pear"), m.end());
+
+  it->second = 10;
+  EXPECT_EQ(m.at("apple"), 10);
+}
+
+TEST(UnorderedMapIterators, FindOnConstMap) {
+  unordered_map<int, int> m;
+  m.insert(1, 100);
+  const auto &cm = m;
+  auto it = cm.find(1);
+  static_assert(
+      std::is_same_v<decltype(it), unordered_map<int, int>::const_iterator>);
+  ASSERT_NE(it, cm.end());
+  EXPECT_EQ(it->second, 100);
+  EXPECT_EQ(cm.find(2), cm.end());
+}
+
+TEST(UnorderedMapIterators, InsertReturnsWhereTheElementIs) {
+  unordered_map<int, int> m;
+  auto [it, inserted] = m.insert(1, 10);
+  EXPECT_TRUE(inserted);
+  EXPECT_EQ(it->first, 1);
+  EXPECT_EQ(it->second, 10);
+
+  auto [same, again] = m.insert(1, 99);
+  EXPECT_FALSE(again);
+  EXPECT_EQ(same, it);
+  EXPECT_EQ(same->second, 10); // old value kept
+}
+
+TEST(UnorderedMapIterators, InsertIteratorSurvivesRehash) {
+  unordered_map<int, int> m(1);
+  m.insert(0, 0);
+  // this insert triggers a rehash, so the bucket has to be worked out after it
+  auto [it, inserted] = m.insert(1, 1);
+  ASSERT_TRUE(inserted);
+  EXPECT_EQ(it->first, 1);
+  EXPECT_EQ(std::distance(it, m.end()) + std::distance(m.begin(), it), 2);
+}
+
+TEST(UnorderedMapIterators, EraseReturnsNextElement) {
+  unordered_map<int, int> m;
+  m.insert(1, 1);
+  m.insert(2, 2);
+  m.insert(3, 3);
+  auto it = m.begin();
+  auto after = std::next(it);
+  EXPECT_EQ(m.erase(it), after);
+  EXPECT_EQ(m.size(), 2u);
+}
+
+TEST(UnorderedMapIterators, EraseLastElementReturnsEnd) {
+  unordered_map<int, int> m;
+  m.insert(1, 1);
+  EXPECT_EQ(m.erase(m.begin()), m.end());
+  EXPECT_TRUE(m.empty());
+}
+
+TEST(UnorderedMapIterators, EraseWhileLooping) {
+  unordered_map<int, int> m;
+  for (int i = 0; i < 100; i++) {
+    m.insert(i, i);
+  }
+  for (auto it = m.begin(); it != m.end();) {
+    if (it->first % 2 == 1) {
+      it = m.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  EXPECT_EQ(m.size(), 50u);
+  for (const auto &kv : m) {
+    EXPECT_EQ(kv.first % 2, 0);
+  }
+}
+
+TEST(UnorderedMapIterators, EraseHeadMiddleAndTailOfChain) {
+  unordered_map<int, int, SameBucketHash> m;
+  for (int i = 0; i < 5; i++) {
+    m.insert(i, i);
+  }
+  m.erase(m.begin()); // head
+  m.erase(m.find(2)); // somewhere in the middle
+  auto last = m.begin();
+  while (std::next(last) != m.end()) {
+    ++last;
+  }
+  m.erase(last); // tail
+  EXPECT_EQ(m.size(), 2u);
+  EXPECT_EQ(std::distance(m.begin(), m.end()), 2);
+}
+
+TEST(UnorderedMapIterators, EraseTakesConstIterator) {
+  unordered_map<int, int> m;
+  m.insert(1, 1);
+  m.insert(2, 2);
+  unordered_map<int, int>::const_iterator c = m.find(1);
+  auto it = m.erase(c);
+  static_assert(
+      std::is_same_v<decltype(it), unordered_map<int, int>::iterator>);
+  EXPECT_FALSE(m.contains(1));
+  EXPECT_EQ(m.size(), 1u);
+}
