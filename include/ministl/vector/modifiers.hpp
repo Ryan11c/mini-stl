@@ -3,13 +3,13 @@
 #include <algorithm>
 #include <cstddef>
 #include <memory>
-#include <new>
 #include <stdexcept>
 #include <utility>
 
 namespace ministl::step3 {
 
-// build elements in place (emplace_back) and add or remove them anywhere (insert, erase)
+// build elements in place (emplace_back) and add or remove them anywhere
+// (insert, erase)
 
 template <typename T> class vector {
 public:
@@ -104,7 +104,7 @@ public:
     T *new_data = allocate(new_cap);
 
     try {
-      std::construct_at(data_ + size_, std::forward<Args>(args)...);
+      std::construct_at(new_data + size_, std::forward<Args>(args)...);
     } catch (...) {
       deallocate(new_data);
       throw;
@@ -134,7 +134,7 @@ public:
 
   // inserts a copy of value before pos and returns an iterator to it
   iterator insert(const_iterator pos, const T &value) {
-    std::size_t index = pos - begin();
+    std::size_t index = static_cast<std::size_t>(pos - begin());
 
     if (index == size_) {
       emplace_back(value);
@@ -144,7 +144,7 @@ public:
     T temp = value;
 
     if (size_ == capacity_)
-      reallocate(capacity_ == 0 ? 1 : capacity_ * 2);
+      reallocate();
 
     std::construct_at(data_ + size_, std::move(data_[size_ - 1]));
     size_++;
@@ -171,8 +171,8 @@ public:
 
   // removes [first, last) and returns an iterator to what came after
   iterator erase(const_iterator first, const_iterator last) {
-    std::size_t f_index = first - begin();
-    std::size_t l_index = last - begin();
+    std::size_t f_index = static_cast<std::size_t>(first - begin());
+    std::size_t l_index = static_cast<std::size_t>(last - begin());
     std::size_t count = l_index - f_index;
 
     if (count == 0)
