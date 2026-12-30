@@ -57,6 +57,7 @@ if(MINISTL_BUILD_TESTS)
     tests/vector/basic_test.cpp
     tests/vector/raw_memory_test.cpp
     tests/vector/modifiers_test.cpp
+    tests/vector/complete_test.cpp
     tests/shared_ptr/basic_test.cpp
     tests/shared_ptr/control_block_test.cpp
     tests/shared_ptr/deleter_test.cpp

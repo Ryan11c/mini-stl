@@ -6,7 +6,7 @@ Currently implemented:
 * unique_ptr
 * shared_ptr
 * weak_ptr
-* working on vector
+* vector
 * working on unordered_map
 
 ## Build
