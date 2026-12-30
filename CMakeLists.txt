@@ -64,6 +64,8 @@ if(MINISTL_BUILD_TESTS)
     tests/shared_ptr/weak_test.cpp
     tests/unordered_map/basic_test.cpp
     tests/unordered_map/iterators_test.cpp
+    tests/optional/basic_test.cpp
+    tests/string/basic_test.cpp
   )
   target_include_directories(ministl_tests PRIVATE tests) # tracked.hpp
   target_link_libraries(ministl_tests PRIVATE ministl ministl_dev_flags GTest::gtest_main)

@@ -8,6 +8,8 @@ Currently implemented:
 * weak_ptr
 * vector
 * working on unordered_map
+* working on optional
+* working on string
 
 ## Build
 
